@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from keyshift.model import Key, Mapping, Settings, load_settings
 from keyshift.ui import MainWindow, CaptureDialog, STYLE
 
@@ -99,6 +99,21 @@ class UiTests(unittest.TestCase):
         self.assertIsNone(dialog.mapping)
         self.assertIn("already", dialog.status.text())
         dialog.reject()
+
+    def test_create_shortcut(self):
+        with patch("keyshift.ui.QStandardPaths.writableLocation", return_value=self.temp.name), \
+                patch("keyshift.ui.create_shortcut") as create:
+            self.window.shortcut_button.click()
+            create.assert_called_once_with(Path(self.temp.name) / "Keyshift.lnk", Path("keyshift.py"))
+            self.assertIn("created", self.window.notice.text())
+
+    def test_existing_shortcut_is_not_overwritten_without_confirmation(self):
+        (Path(self.temp.name) / "Keyshift.lnk").touch()
+        with patch("keyshift.ui.QStandardPaths.writableLocation", return_value=self.temp.name), \
+                patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
+                patch("keyshift.ui.create_shortcut") as create:
+            self.window.shortcut_button.click()
+            create.assert_not_called()
 
     def test_engine_error_pauses(self):
         self.engine.error = "Injection refused"

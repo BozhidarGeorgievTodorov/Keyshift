@@ -7,7 +7,7 @@ import sys
 import signal
 import time
 
-from PySide6.QtCore import Qt, QTimer, QEvent
+from PySide6.QtCore import Qt, QTimer, QEvent, QStandardPaths
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from .model import Key, Mapping, Settings, load_settings, save_settings, validate_mappings
 from .windows import Engine, SingleInstance, startup_enabled, set_startup
+from .shortcuts import create_shortcut
 
 STYLE = """
 QWidget { background: #17191c; color: #e9ebee; font-family: 'Segoe UI'; font-size: 13px; }
@@ -77,6 +78,22 @@ def heading(text, object_name):
     label = QLabel(text)
     label.setObjectName(object_name)
     return label
+
+
+class StatusLabel(QLabel):
+    """Keep the footer compact when there is no status to report."""
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("status")
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text):
+        super().setText(text)
+        self.setVisible(bool(text))
+
+    def clear(self):
+        self.setText("")
 
 
 class CaptureDialog(QDialog):
@@ -266,11 +283,14 @@ class MainWindow(QMainWindow):
             self.startup.setEnabled(False)
             self.startup.setToolTip("Startup settings are unavailable.")
         self.startup.toggled.connect(self.change_startup)
-        footer.addWidget(self.startup, 1)
-        self.notice = heading("", "status")
-        self.notice.setWordWrap(True)
-        footer.addWidget(self.notice, 1)
+        footer.addWidget(self.startup)
+        footer.addStretch()
+        self.shortcut_button = QPushButton("Create desktop shortcut")
+        self.shortcut_button.clicked.connect(self.create_desktop_shortcut)
+        footer.addWidget(self.shortcut_button)
         layout.addLayout(footer)
+        self.notice = StatusLabel()
+        layout.addWidget(self.notice)
 
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self)
@@ -394,6 +414,26 @@ class MainWindow(QMainWindow):
             self.startup.setChecked(not enabled)
             self.startup.blockSignals(False)
             self.notice.setText(f"Startup setting failed: {error}")
+
+    def create_desktop_shortcut(self):
+        directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
+        if not directory:
+            self.notice.setText("The desktop folder is unavailable.")
+            return
+        destination = Path(directory) / "Keyshift.lnk"
+        if destination.exists():
+            reply = QMessageBox.question(self, "Replace desktop shortcut?",
+                                         "Keyshift.lnk already exists on your desktop. Replace it?",
+                                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                         QMessageBox.StandardButton.No)
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            create_shortcut(destination, self.launcher)
+        except OSError as error:
+            self.notice.setText(f"Could not create shortcut: {error}")
+            return
+        self.notice.setText("Desktop shortcut created. Open Keyshift from your desktop.")
 
     def tray_activated(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):

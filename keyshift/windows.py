@@ -5,9 +5,9 @@ import ctypes as c
 from ctypes import wintypes as w
 from pathlib import Path
 import subprocess
-import sys
 
 from .model import Key, Mapping, RemapState
+from .shortcuts import windowed_launch
 
 # Fixed-width types keep the Win32 layouts correct on both 32- and 64-bit Python.
 DWORD = c.c_uint32
@@ -238,10 +238,8 @@ def set_startup(enabled: bool, launcher: Path) -> None:
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
                              winreg.KEY_SET_VALUE) as key:
         if enabled:
-            interpreter = Path(sys.executable).with_name("pythonw.exe")
-            if not interpreter.exists():
-                raise OSError("pythonw.exe is not available in this Python installation.")
-            command = subprocess.list2cmdline([str(interpreter), str(launcher.resolve()), "--background"])
+            interpreter, script = windowed_launch(launcher)
+            command = subprocess.list2cmdline([str(interpreter), str(script), "--background"])
             winreg.SetValueEx(key, "Keyshift", 0, winreg.REG_SZ, command)
         else:
             try:

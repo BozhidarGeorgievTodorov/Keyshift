@@ -10,6 +10,7 @@ A small desktop utility for remapping individual physical keys on Windows. Selec
 - Distinguish the numeric keypad from navigation keys, as well as left and right modifiers.
 - Enable or pause all mappings with one switch; settings are saved locally.
 - Close or minimize to the system tray; use **Exit** to stop the application and release the hook.
+- Double-click launcher and a desktop shortcut option, with no console required.
 - Optional **Start with Windows**, disabled by default on a fresh installation.
 
 Keyshift does not record typing, store keyboard history, transmit data, or depend on a server. It stores only the mappings deliberately selected by the user and the enabled state.
@@ -22,18 +23,15 @@ Keyshift does not record typing, store keyboard history, transmit data, or depen
 
 ## Run from source
 
-Download or clone this repository, then open a command prompt in its directory:
+Download and extract the repository into a permanent folder. With Python installed, run the dependency installation once from that folder (skip it if already installed):
 
 ```cmd
 python -m pip install --user -r requirements.txt
-python keyshift.py
 ```
 
-To run without a console after testing:
+Then use **Keyshift.pyw**: double-click it in File Explorer. Windows should use the windowed Python launcher; if asked to choose an application, select `pythonw.exe` from your Python installation. No terminal is needed during normal use.
 
-```cmd
-pythonw keyshift.py
-```
+Click **Create desktop shortcut** inside Keyshift to create `Keyshift.lnk` on your Desktop. The shortcut launches the app through `pythonw.exe` and uses the Keyshift icon. Close or minimize to the tray and use the tray's **Exit** option to quit. The original `keyshift.py` entry point remains available for console-based debugging.
 
 The first launch starts with an empty mapping list. For the original Decimal Switch behavior:
 
@@ -46,7 +44,7 @@ Pressing the numpad decimal now sends the ordinary period key. Its character sti
 
 ## Settings and startup
 
-Mappings are stored as JSON at `%APPDATA%\Keyshift\settings.json`. Keyshift starts enabled with no mappings; the startup option is separate and is not enabled automatically. Selecting **Start with Windows** creates a current-user startup entry pointing at this script and `pythonw.exe`. Uncheck it before moving or deleting the project folder. Use the utility only in environments that allow it.
+Mappings are stored as JSON at `%APPDATA%\Keyshift\settings.json`. Keyshift starts enabled with no mappings; the startup option is separate and is not enabled automatically. Selecting **Start with Windows** creates a current-user startup entry pointing at `Keyshift.pyw` and `pythonw.exe`. Uncheck it before moving or deleting the project folder, and recreate the desktop shortcut after moving the folder. Use the utility only in environments that allow it.
 
 ## Development and testing
 
@@ -56,7 +54,7 @@ python -m unittest discover -s tests -v
 
 The tests exercise the mapping state machine, extended-key distinctions, repeat and release handling, settings, native structure sizes, and the GUI with a fake keyboard engine. The preview above was rendered from the Qt interface using example mappings.
 
-This is an initial development version (0.1.0). The native keyboard hook, tray and startup registration still need a real Windows end-to-end test. Before normal use, verify that the numpad decimal is distinct from Delete, key repeat works, pausing and exiting restore the keyboard, and the tray can reopen the window.
+This is an initial development version (0.1.1). The native keyboard hook, tray, desktop shortcut and startup registration still need a real Windows end-to-end test. Before normal use, verify that the numpad decimal is distinct from Delete, key repeat works, pausing and exiting restore the keyboard, and the tray can reopen the window.
 
 The engine remaps physical keys, not characters or shortcuts. Some unusual hardware keys (including Pause and Print Screen) are not supported. Secure system shortcuts and elevated applications are subject to Windows restrictions. Simultaneously holding an original physical target key and a key mapped to the same target may have ambiguous key-release behavior. This version does not implement profiles, macros, combinations, or automatic application-specific mappings.
 
