@@ -6,7 +6,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 import subprocess
 
-from .model import Key, Mapping, RemapState
+from .model import Key, Mapping, RemapState, CaptureState, MODIFIER_KEYS, modifier_key
 from .shortcuts import windowed_launch
 
 # Fixed-width types keep the Win32 layouts correct on both 32- and 64-bit Python.
@@ -56,6 +56,19 @@ SPECIAL = {(0x1C, True): "Numpad Enter", (0x35, True): "Numpad /",
            (0x2A, False): "Left Shift", (0x36, False): "Right Shift"}
 
 
+MODIFIER_VKS = {(0x1D, False): 0xA2, (0x1D, True): 0xA3,
+                (0x38, False): 0xA4, (0x38, True): 0xA5,
+                (0x2A, False): 0xA0, (0x36, False): 0xA1}
+
+
+def normalize_identity(scan, extended, vk_code):
+    # Some Windows low-level hooks report Right Shift with a spurious E0.
+    # Check VK_RSHIFT so unrelated extended/fake scan codes retain identity.
+    if scan == 0x36 and vk_code in (0x10, 0xA1):
+        return scan, False
+    return scan, extended
+
+
 def bind(dll, name, result, *args):
     fn = getattr(dll, name)
     fn.restype = result
@@ -74,7 +87,8 @@ class Engine:
         self.state = RemapState()
         self.hook = None
         self.capture_window = None
-        self.capture_key = None
+        self.capture = None
+        self.capture_swallowed = {}
         self.captured = None
         self.error = None
         self.user = c.WinDLL("user32", use_last_error=True)
@@ -92,9 +106,12 @@ class Engine:
                          c.POINTER(Input), c.c_int)
         self.name = bind(self.user, "GetKeyNameTextW", c.c_int, LONG,
                          w.LPWSTR, c.c_int)
+        self.async_key_state = bind(self.user, "GetAsyncKeyState", c.c_short, c.c_int)
 
     def _ensure_hook(self):
         if not self.hook:
+            self.state.seed_modifiers(identity for identity, vk in MODIFIER_VKS.items()
+                                      if self.async_key_state(vk) & 0x8000)
             self.hook = self.install(13, self.callback, self.module(None), 0)
             if not self.hook:
                 raise c.WinError(c.get_last_error())
@@ -113,12 +130,12 @@ class Engine:
         if mappings:
             self._ensure_hook()
             self.state.configure(mappings)
-        elif self.capture_window is None:
+        elif self.capture_window is None and not self.capture_swallowed:
             self._remove_hook()
 
     def begin_capture(self, window: int):
         self.capture_window = window
-        self.capture_key = None
+        self.capture = CaptureState()
         self.captured = None
         try:
             self._ensure_hook()
@@ -127,8 +144,10 @@ class Engine:
             raise
 
     def end_capture(self):
-        self.capture_window = self.capture_key = self.captured = None
-        if not self.state.rules:
+        self.capture_window = self.capture = self.captured = None
+        # A cancelled capture may still have a key held. Swallow its release
+        # as well, even after the dialog closes.
+        if not self.state.rules and not self.capture_swallowed:
             self._remove_hook()
 
     def take_capture(self):
@@ -139,24 +158,85 @@ class Engine:
     def take_error(self):
         error = self.error
         self.error = None
+        if not self.state.rules and self.capture_window is None and not self.capture_swallowed and self.hook:
+            try:
+                self._remove_hook()
+            except OSError as exc:
+                error = error or str(exc)
         if self.state.failed:
             self.state.failed = False
             return error or "Windows did not accept a replacement key."
         return error
 
     def close(self):
-        self.capture_window = self.capture_key = self.captured = None
+        self.capture_window = self.capture = self.captured = None
         try:
             self.configure([])
         finally:
             self._remove_hook()
 
-    def _emit(self, key: Key, down: bool) -> bool:
+    @staticmethod
+    def _input(key, down):
         flags = 0x0008 | (0x0001 if key.extended else 0) | (0 if down else 0x0002)
         value = Input()
         value.type = 1  # INPUT_KEYBOARD
         value.data.ki = KeyInput(0, key.scan, flags, 0, 0)
+        return value
+
+    def _emit(self, key: Key, down: bool) -> bool:
+        value = self._input(key, down)
         return self.send(1, c.byref(value), c.sizeof(Input)) == 1
+
+    def _send_batch(self, events):
+        if not events:
+            return 0
+        values = (Input * len(events))(*(self._input(key, down) for key, down in events))
+        return int(self.send(len(events), values, c.sizeof(Input)))
+
+    def _emit_batch(self, events):
+        # SendInput inserts the sequence serially, avoiding a long-lived
+        # synthetic Ctrl/Alt/Shift between other user key presses.
+        count = self._send_batch(events)
+        if count == len(events):
+            return True
+
+        # A partial injection can leave a newly pressed modifier or base key
+        # down. Reconstruct the accepted prefix and undo its outstanding changes.
+        baseline = set(self.state.visible_modifiers)
+        visible = set(baseline)
+        pressed = {}
+        for key, down in events[:count]:
+            identity = key.identity
+            if identity in MODIFIER_KEYS:
+                if down:
+                    visible.add(identity)
+                else:
+                    visible.discard(identity)
+            elif down:
+                pressed[identity] = key
+            else:
+                pressed.pop(identity, None)
+        repair = [(key, False) for key in pressed.values()]
+        repair += [(modifier_key(identity), False) for identity in sorted(visible - baseline)]
+        repair += [(modifier_key(identity), True) for identity in sorted(baseline - visible)]
+        repaired = self._send_batch(repair)
+        for key, down in repair[:repaired]:
+            if key.identity in MODIFIER_KEYS:
+                if down:
+                    visible.add(key.identity)
+                else:
+                    visible.discard(key.identity)
+            elif not down:
+                pressed.pop(key.identity, None)
+        self.state.visible_modifiers = visible
+        # Retry failed releases when the app pauses/exits. A physical modifier
+        # that could not be restored remains the user's physical key to release.
+        self.state.pending_release.update(pressed)
+        for identity in visible - baseline:
+            self.state.pending_release[identity] = modifier_key(identity)
+        if repaired != len(repair):
+            self.error = "Windows rejected part of a shortcut. Release all held keys; Keyshift will pause."
+        return False
 
     def _label(self, scan: int, extended: bool) -> str:
         if not extended and scan in NUMPAD:
@@ -173,23 +253,35 @@ class Engine:
                 event = c.cast(pointer, c.POINTER(KeyboardEvent)).contents
                 # Generated input is always forwarded, so mappings cannot recurse.
                 if not event.flags & 0x10:
-                    scan = int(event.scanCode)
-                    extended = bool(event.flags & 0x01)
+                    scan, extended = normalize_identity(int(event.scanCode),
+                                                       bool(event.flags & 0x01),
+                                                       int(event.vkCode))
                     identity = (scan, extended)
                     down = message in (0x100, 0x104)
-                    if self.capture_window is not None:
-                        if self.capture_key is not None and identity == self.capture_key.identity:
-                            if not down:
-                                self.captured = self.capture_key
-                                self.capture_key = None
-                                self.capture_window = None
-                            return 1
-                        if (down and self.capture_key is None and self.captured is None
-                                and self.foreground() == self.capture_window
-                                and 1 <= scan <= 255 and event.vkCode not in (0x13, 0x2C, 0xE5, 0xE7)):
-                            self.capture_key = Key(scan, extended, self._label(scan, extended))
-                            return 1
-                    elif self.state.event(identity, down, self._emit):
+                    if identity in self.capture_swallowed:
+                        if not down:
+                            key = self.capture_swallowed.pop(identity)
+                            if self.capture is not None and self.capture_window is not None:
+                                if self.foreground() == self.capture_window:
+                                    result = self.capture.event(key, False)
+                                    if result is not None:
+                                        self.captured = result
+                                        self.capture_window = None
+                                        self.capture = None
+                                else:
+                                    self.capture_window = self.capture = None
+                        return 1
+                    if (down and self.capture_window is not None
+                            and self.capture is not None
+                            and self.foreground() == self.capture_window
+                            and 1 <= scan <= 255
+                            and event.vkCode not in (0x13, 0x2C, 0xE5, 0xE7)
+                            and identity not in ((0x2A, True), (0x36, True))):
+                        key = Key(scan, extended, self._label(scan, extended))
+                        self.capture_swallowed[identity] = key
+                        self.capture.event(key, True)
+                        return 1
+                    if self.state.event(identity, down, self._emit, self._emit_batch):
                         return 1
         except Exception:
             # Never propagate a Python exception through a native callback.

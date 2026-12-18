@@ -92,6 +92,24 @@ class UiTests(unittest.TestCase):
         self.assertEqual(dialog.mapping, self.mapping)
         self.assertFalse(self.engine.capturing)
 
+    def test_capture_combo_and_display(self):
+        dash = Key(0x35, False, "-")
+        underscore = Key(0x35, False, "-", ("Shift",))
+        dialog = CaptureDialog(self.engine, [], self.window)
+        dialog.show()
+        dialog.start_capture(0)
+        self.engine.captured = dash
+        dialog.poll()
+        dialog.start_capture(1)
+        self.engine.captured = underscore
+        dialog.poll()
+        self.assertEqual(dialog.buttons[1].text(), "Shift + -")
+        dialog.add.click()
+        self.assertEqual(dialog.mapping, Mapping(dash, underscore))
+        self.window.mappings.append(dialog.mapping)
+        self.window.refresh_table()
+        self.assertEqual(self.window.table.item(1,2).text(), "Shift + -")
+
     def test_duplicate_mapping_stays_in_dialog(self):
         dialog = CaptureDialog(self.engine, [self.mapping], self.window)
         dialog.keys = [self.source, Key(1, False, "Escape")]

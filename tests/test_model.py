@@ -65,6 +65,10 @@ class ModelTests(unittest.TestCase):
         self.assertFalse(self.event(DECIMAL, True))
         self.assertFalse(self.event(DECIMAL, False))
         self.assertFalse(self.events)
+        # New presses remain ordinary while the error is awaiting the UI pause.
+        self.assertFalse(self.event(DECIMAL, True))
+        self.assertFalse(self.event(DECIMAL, False))
+        self.state.failed = False
         self.assertTrue(self.event(DECIMAL, True))
 
     def test_failed_release_retried_on_pause(self):

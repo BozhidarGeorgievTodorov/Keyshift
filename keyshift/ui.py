@@ -127,7 +127,7 @@ class CaptureDialog(QDialog):
             button.clicked.connect(lambda checked=False, i=index: self.start_capture(i))
             self.buttons.append(button)
             layout.addWidget(button)
-        self.status = heading("Select each key by pressing and releasing it.", "secondary")
+        self.status = heading("Press and release a key, or hold Ctrl, Alt or Shift while pressing another key.", "secondary")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
@@ -152,7 +152,7 @@ class CaptureDialog(QDialog):
             self.status.setText(f"Could not capture key: {error}")
             self.refresh()
             return
-        self.status.setText("Press and release a single key. Waiting…")
+        self.status.setText("Press a key or combination, then release all keys. Waiting…")
         self.refresh()
         self.timer.start()
 
@@ -179,7 +179,7 @@ class CaptureDialog(QDialog):
     def refresh(self):
         for i, button in enumerate(self.buttons):
             button.setText("Press a key…" if self.selecting == i else
-                           self.keys[i].label if self.keys[i] else "Click to select a key")
+                           self.keys[i].display if self.keys[i] else "Click to select a key")
         self.add.setEnabled(self.selecting is None and all(self.keys))
 
     def accept_mapping(self):
@@ -434,7 +434,7 @@ class MainWindow(QMainWindow):
     def refresh_table(self):
         self.table.setRowCount(len(self.mappings))
         for row, mapping in enumerate(self.mappings):
-            for col, value in enumerate((mapping.source.label, "→", mapping.target.label)):
+            for col, value in enumerate((mapping.source.display, "→", mapping.target.display)):
                 item = QTableWidgetItem(value)
                 if col == 1:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)

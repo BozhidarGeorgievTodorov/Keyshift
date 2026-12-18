@@ -2,7 +2,7 @@
 
 **Change what a key on your keyboard does, without programming.**
 
-Keyshift is a small Windows application. For example, if the decimal key on your numeric keypad types a comma, you can make it behave like the regular period key instead. You can also remap other individual keys.
+Keyshift is a small Windows application. For example, if the decimal key on your numeric keypad types a comma, you can make it behave like the regular period key instead. You can also remap other individual keys or combinations using Ctrl, Alt and Shift.
 
 ![Keyshift main window with example mappings](docs/preview.png)
 
@@ -177,6 +177,28 @@ A mapping consists of two keys: the **original key** you physically press, and t
 
 The replacement is the physical key, not guaranteed literal text: the active keyboard language, Shift and the receiving application (including Excel's number/date formatting) can still affect the displayed result.
 
+### Example: swap the hyphen and underscore
+
+1. Remove any previous mapping you created for this experiment, particularly one mentioning **Key 36 E0** or **Right Shift**.
+2. Click **+ Add mapping**.
+3. For **Original key**, click its field and press and release the ordinary hyphen key (`-`).
+4. For **Replacement key**, click its field, hold either Shift key, press the hyphen key and release **both** keys. You should see **Shift + -** (the exact base-key name depends on your keyboard layout).
+5. Click **Add mapping**. If Enabled, pressing the hyphen key now produces the shifted hyphen on layouts where that is the underscore.
+6. To change the underscore back to a hyphen, create a second mapping: **Original key = Shift + -**, **Replacement key = -**.
+7. Test both in Notepad. With both rules enabled, the usual hyphen and underscore should be exchanged.
+
+   ![Add mapping dialog showing a hyphen mapped to Shift plus hyphen](docs/add-combination.png)
+
+Either Shift works for a combination. When captured on its own, each Shift remains distinct (**Left Shift** or **Right Shift**).
+
+### Example: turn F2 into Copy
+
+Select F2 as **Original key**. In the **Replacement key** field, hold Ctrl, press C, then release both keys. Click **Add mapping**. Select some text in Notepad and press F2 to test the Ctrl+C shortcut. You can similarly assign F3 to Ctrl+V.
+
+You can hold more than one modifier, such as Ctrl+Shift+S; press the modifiers first, then the regular key, and release all keys. For a modifier on its own, press and release only that modifier. A combination requires one regular key: multiple modifiers on their own or a sequence of different regular keys are not supported.
+
+When a specific combination and a standalone key both have mappings, the exact combination takes priority. If no exact combination exists, the regular key's mapping is used if one exists. Left and right Ctrl, Alt and Shift are interchangeable in combinations but distinct when selected individually. For simple-to-simple mappings, held modifiers are preserved; mappings involving a combination emit a complete press and release with the destination modifiers, including on key repeat. They are intended for characters and shortcuts, not for holding a destination chord continuously.
+
 To remap a different key, follow the same steps using the two keys you want. Mappings apply across your Windows session while Keyshift is enabled, not just in one application. The original replacement key also remains usable normally.
 
 ## 4. Pause, remove or change a mapping
@@ -226,7 +248,7 @@ You can also open the desktop shortcut or `Keyshift.pyw` again. Keyshift tries t
 4. If the new version has changed `requirements.txt`, repeat Step 3 of the installation guide.
 5. Open Keyshift using your existing desktop shortcut or `Keyshift.pyw`.
 
-Your mappings are in a separate settings file, so replacing the project files does not normally delete them.
+Your mappings are in a separate settings file, so replacing the project files does not normally delete them. Version 0.2.0 reads older settings, including the old Right Shift identifier. After saving settings in 0.2.0, older versions cannot read the new combination-capable format. Back up `%APPDATA%\Keyshift\settings.json` before updating if you may want to roll back.
 
 ### Move the folder
 
@@ -251,8 +273,8 @@ If you also want to delete your saved preferences, press **Windows + R**, type `
 | Double-click opens a text editor, a black window or the application chooser | Open `Keyshift.pyw` with `pythonw.exe` as explained in Step 2 or use the Keyshift desktop shortcut once it is created. |
 | Nothing opens | Look in the tray and taskbar first; the app may already be running. If not, open Command Prompt in the Keyshift folder and run `python keyshift.py` (this diagnostic launch intentionally keeps a console so errors are visible). |
 | Can't create a desktop shortcut or enable startup | Keyshift displays an error in Settings. Check that the full extracted folder exists and that the Python installation has an accessible `pythonw.exe`. You can still open the app manually if supported. |
-| A key will not select | Click the key field, press and release one key within 10 seconds, and keep the dialog in focus. Click the field again if capture was cancelled. |
-| A mapping will not save | Do not use the same source and replacement key or add a source key that already has a mapping. Remove its existing mapping first. |
+| A key will not select | Click the key field, press a key or hold the desired modifiers, press the regular key, and release all keys within 10 seconds. Keep the dialog in focus. Click the field again if capture was cancelled. |
+| A mapping will not save | Do not use the identical source and replacement or add a source key/combination that already has a mapping. Remove its existing mapping first. |
 | The key still types the original character | Verify **Enabled**, confirm the mapping direction in the table, test in Notepad, and check Num Lock and the keyboard language. If only one application behaves differently, it may apply its own formatting or input restrictions. |
 | You need your normal keyboard back immediately | Click **Paused**, or choose **Exit** from the tray. If the application does not respond, use the mouse to open **Task Manager** (right-click the taskbar), identify the Keyshift/Python process belonging to Keyshift and end it. Do not stop unrelated Python processes. |
 | Windows or company software blocks the application | Do not change security settings or folder permissions to force it to run. Use the supported installation method or consult your administrator. |
@@ -261,9 +283,9 @@ If you also want to delete your saved preferences, press **Windows + R**, type `
 
 Keyshift does not record typing, store keyboard history, or send data anywhere. It saves intentionally selected mappings and preferences locally at `%APPDATA%\Keyshift\settings.json`. Its local inter-process connection only requests that an existing Keyshift window be displayed.
 
-Keyshift v0.1.2 remaps individual physical keys, not text, shortcuts, combinations or macros. It has no application-specific profiles. Some unusual hardware keys, including Pause and Print Screen, are not supported. Secure Windows shortcuts and elevated applications are subject to Windows restrictions. Holding a physical replacement key and a remapped key simultaneously can cause ambiguous release behavior.
+Keyshift v0.2.0 remaps individual physical keys and single-key combinations with Ctrl, Alt and Shift, not literal text, sequences or macros. The Windows key and AltGr are not supported as independent combination modifiers; the behavior of Alt/AltGr and system shortcuts depends on Windows and the active layout. It has no application-specific profiles. Some unusual hardware keys, including Pause and Print Screen, are not supported. Secure Windows shortcuts and elevated applications are subject to Windows restrictions. Holding a physical replacement key and a remapped key simultaneously can cause ambiguous release behavior.
 
-This is an early development version. GUI and logic have been tested using simulated input; native keyboard handling, shortcuts, startup registration, tray and reopening must still be checked in real Windows end-to-end testing. Before relying on it, test a mapping in Notepad, pause it, resume it and exit to verify that ordinary keyboard behavior returns. The images show the actual Qt interface with example mappings, rendered for documentation.
+This is an early development version. GUI and logic have been tested using simulated input; native keyboard handling (including shortcut injection and Right Shift on different hardware), shortcuts, startup registration, tray and reopening must still be checked in real Windows end-to-end testing. Before relying on it, test a mapping in Notepad, pause it, resume it and exit to verify that ordinary keyboard behavior returns. The images show the actual Qt interface with example mappings, rendered for documentation.
 
 For developers:
 

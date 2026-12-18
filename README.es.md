@@ -2,7 +2,7 @@
 
 **Cambia lo que hace una tecla del teclado sin tener que programar.**
 
-Keyshift es una pequeña aplicación para Windows. Por ejemplo, si el punto del teclado numérico escribe una coma, puedes hacer que se comporte como el punto normal del teclado. También puedes reasignar otras teclas individuales.
+Keyshift es una pequeña aplicación para Windows. Por ejemplo, si el punto del teclado numérico escribe una coma, puedes hacer que se comporte como el punto normal del teclado. También puedes reasignar teclas individuales o combinaciones con Ctrl, Alt y Shift (Mayús).
 
 ![Ventana principal de Keyshift con dos reasignaciones de ejemplo](docs/preview.png)
 
@@ -206,6 +206,28 @@ Cada reasignación consta de dos teclas:
 
 Keyshift cambia el comportamiento de la tecla física, no fuerza la escritura de un carácter concreto. El idioma del teclado, las teclas modificadoras y el formato que aplique el programa (por ejemplo, las fechas o los decimales en Excel) pueden influir en el resultado.
 
+### Ejemplo: intercambiar el guion y el guion bajo
+
+1. Elimina las reasignaciones anteriores que hayas creado para esta prueba, especialmente si aparece **Key 36 E0** o **Right Shift**.
+2. Pulsa **+ Add mapping**.
+3. Debajo de **Original key**, pulsa su casilla y pulsa y suelta el guion normal (`-`).
+4. Debajo de **Replacement key**, pulsa su casilla, mantén pulsado cualquiera de los dos Shift (Mayús), pulsa el guion y después suelta **ambas teclas**. Debería aparecer **Shift + -** (el nombre exacto de la tecla depende de tu teclado).
+5. Pulsa **Add mapping**. Con Keyshift activado, el guion producirá el carácter que normalmente se obtiene con Shift + guion (el guion bajo en las distribuciones donde corresponda).
+6. Para hacer también el cambio inverso, crea una segunda reasignación: **Original key = Shift + -**, **Replacement key = -**.
+7. Prueba ambas reasignaciones en el Bloc de notas. Ahora el guion normal y el guion bajo deberían estar intercambiados.
+
+   ![Guion normal reasignado a Shift más guion](docs/add-combination.png)
+
+Para una combinación, funciona cualquiera de los dos Shift. Si capturas Shift de forma individual, Keyshift distingue **Left Shift** (izquierdo) y **Right Shift** (derecho).
+
+### Ejemplo: utilizar F2 para copiar
+
+En **Original key**, selecciona F2. En **Replacement key**, mantén pulsado Ctrl, pulsa C y después suelta ambas teclas. Pulsa **Add mapping**. Selecciona un texto en el Bloc de notas y pulsa F2 para probar Ctrl+C. Puedes configurar igualmente F3 para Ctrl+V.
+
+Puedes combinar varios modificadores, como Ctrl+Shift+S: pulsa primero los modificadores, luego la tecla principal y suelta todas las teclas. Si quieres elegir únicamente un modificador, púlsalo y suéltalo sin utilizar otras teclas. No se admiten combinaciones de solo modificadores ni secuencias de varias teclas normales.
+
+Si hay una reasignación para una combinación concreta y otra para la tecla individual, prevalece la combinación exacta. Si no existe esa combinación, se utiliza la reasignación de la tecla individual, si existe. En las combinaciones, Ctrl, Alt y Shift izquierdos y derechos son equivalentes; capturados individualmente, se distinguen. Las reasignaciones de una tecla a otra conservan los modificadores que mantengas pulsados. Las que incluyen una combinación envían una pulsación y liberación completas con los modificadores de destino, incluso al mantener la tecla para repetirla. Están pensadas para caracteres y atajos, no para mantener una combinación de destino pulsada continuamente.
+
 Puedes reasignar cualquier otra tecla compatible siguiendo el mismo procedimiento. Las reasignaciones funcionan en toda tu sesión de Windows mientras Keyshift esté activo, no únicamente en una aplicación. La tecla de reemplazo también sigue funcionando normalmente.
 
 ## 4. Pausar, eliminar o modificar reasignaciones
@@ -255,7 +277,7 @@ También puedes hacer doble clic otra vez sobre el acceso directo del escritorio
 4. Si la nueva versión modifica el archivo `requirements.txt`, repite el paso 3 de la instalación.
 5. Abre Keyshift desde tu acceso directo habitual o desde `Keyshift.pyw`.
 
-Las reasignaciones se guardan en una carpeta separada, por lo que sustituir los archivos de la aplicación normalmente no las elimina.
+Las reasignaciones se guardan en una carpeta separada, por lo que sustituir los archivos de la aplicación normalmente no las elimina. La versión 0.2.0 lee las preferencias anteriores, incluido el antiguo identificador de Shift derecho. Después de guardar ajustes en 0.2.0, las versiones antiguas no pueden leer el formato nuevo de combinaciones. Si quieres poder volver a una versión anterior, guarda una copia de `%APPDATA%\Keyshift\settings.json` antes de actualizar.
 
 ### Mover Keyshift a otra ubicación
 
@@ -280,8 +302,8 @@ Si también quieres borrar las preferencias y las reasignaciones guardadas, puls
 | Al hacer doble clic se abre un editor, una terminal negra o el selector de programas | Sigue las instrucciones del apartado 2 para abrir `Keyshift.pyw` con `pythonw.exe`, o utiliza el acceso directo de Keyshift si ya lo has creado. |
 | Parece que no se abre nada | Busca el icono junto al reloj o en la barra de tareas. Quizás ya esté abierto. Si no, abre CMD desde la carpeta de Keyshift y ejecuta `python keyshift.py`. En este modo se muestra una terminal a propósito para poder leer los errores. |
 | No puedo crear el acceso directo o activar el inicio automático | Keyshift muestra el error en Settings. Comprueba que la carpeta está descomprimida y completa, y que tu instalación de Python incluye un `pythonw.exe` accesible. Puedes seguir abriendo la aplicación manualmente si es compatible. |
-| Una tecla no se detecta | Pulsa su casilla, pulsa y suelta una sola tecla antes de que transcurran 10 segundos y no cambies de ventana mientras tanto. Si se cancela, pulsa la casilla de nuevo. |
-| No puedo guardar una reasignación | No puedes elegir la misma tecla como original y reemplazo, ni reasignar dos veces la misma tecla original. Elimina antes su reasignación anterior. |
+| Una tecla no se detecta | Pulsa su casilla, pulsa una tecla o mantén pulsados los modificadores deseados, pulsa la tecla principal y suelta todas las teclas antes de que transcurran 10 segundos. No cambies de ventana. Si se cancela, pulsa la casilla de nuevo. |
+| No puedo guardar una reasignación | No puedes elegir exactamente la misma tecla o combinación como original y reemplazo, ni reasignar dos veces el mismo origen. Elimina antes su reasignación anterior. |
 | La tecla sigue escribiendo el carácter anterior | Comprueba que pone **Enabled**, que las teclas están en el orden correcto en la tabla y que Bloq Num y el idioma del teclado son los adecuados. Prueba primero en el Bloc de notas. Si falla solo en un programa, este puede aplicar su propio formato o restricciones. |
 | Necesito recuperar el teclado normal ya | Pulsa **Paused** o elige **Exit** desde el icono junto al reloj. Si no responde, utiliza el ratón para abrir el **Administrador de tareas** haciendo clic derecho en la barra de tareas, identifica únicamente el proceso de Python que corresponde a Keyshift y finalízalo. No cierres otros procesos de Python. |
 | Windows o el software de empresa bloquea la aplicación | No modifiques los permisos de carpetas ni la configuración de seguridad para forzar su ejecución. Usa un método admitido o consulta al administrador del equipo. |
@@ -290,8 +312,8 @@ Si también quieres borrar las preferencias y las reasignaciones guardadas, puls
 
 Keyshift no registra lo que escribes, no guarda el historial de pulsaciones y no envía datos a Internet. Guarda únicamente las reasignaciones que has elegido y tus preferencias en `%APPDATA%\Keyshift\settings.json`. La comunicación local entre instancias solo sirve para pedir que se muestre la ventana existente.
 
-Keyshift v0.1.2 permite reasignar teclas físicas individuales. No incluye macros, combinaciones de teclas, perfiles ni reglas específicas por aplicación. Algunas teclas especiales, como Pause e Impr Pant, no son compatibles. Los atajos protegidos de Windows y las aplicaciones elevadas están sujetos a restricciones del sistema. Pulsar a la vez la tecla física de reemplazo y otra tecla reasignada a la misma puede provocar un comportamiento ambiguo al soltarlas.
+Keyshift v0.2.0 permite reasignar teclas físicas individuales y combinaciones con Ctrl, Alt y Shift. No incluye macros, secuencias, perfiles ni reglas específicas por aplicación. Windows y AltGr no se admiten como modificadores independientes de combinaciones; Alt/AltGr y los atajos del sistema dependen de Windows y de la distribución del teclado. Algunas teclas especiales, como Pause e Impr Pant, no son compatibles. Los atajos protegidos de Windows y las aplicaciones elevadas están sujetos a restricciones del sistema. Pulsar a la vez la tecla física de reemplazo y otra tecla reasignada a la misma puede provocar un comportamiento ambiguo al soltarlas.
 
-Esta es una versión en desarrollo. Se han probado la lógica y la interfaz con entradas simuladas; faltan pruebas completas en Windows real del teclado, la bandeja, la reapertura, los accesos directos y el inicio automático. Antes de utilizarla habitualmente, prueba una reasignación en el Bloc de notas, páusala, vuelve a activarla y cierra la aplicación para comprobar que recuperas el comportamiento normal del teclado. Las capturas muestran la interfaz real con reasignaciones de ejemplo.
+Esta es una versión en desarrollo. Se han probado la lógica y la interfaz con entradas simuladas; faltan pruebas completas en Windows real del teclado (incluidas las combinaciones y Shift derecho en distintos dispositivos), la bandeja, la reapertura, los accesos directos y el inicio automático. Antes de utilizarla habitualmente, prueba una reasignación en el Bloc de notas, páusala, vuelve a activarla y cierra la aplicación para comprobar que recuperas el comportamiento normal del teclado. Las capturas muestran la interfaz real con reasignaciones de ejemplo.
 
 **Licencia:** MIT. Consulta [LICENSE](LICENSE).
