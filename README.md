@@ -1,8 +1,8 @@
 # Keyshift
 
-**Change what a key on your keyboard does, without programming.**
+**Change what a key on your keyboard does.**
 
-Keyshift is a small Windows application. For example, if the decimal key on your numeric keypad types a comma, you can make it behave like the regular period key instead. You can also remap other individual keys or combinations using Ctrl, Alt and Shift.
+Keyshift is a lightweight Windows utility for remapping keyboard keys — individual keys or combinations with Ctrl, Alt and Shift. For instance, if the decimal key on your numeric keypad types a comma instead of a period, you can make it behave like the regular period key.
 
 ![Keyshift main window with example mappings](docs/preview.png)
 
@@ -21,7 +21,11 @@ Keyshift is a small Windows application. For example, if the decimal key on your
 
 ## 1. Installation — first time only
 
-You need Windows 10 or 11, Python 3.10 or later (64-bit recommended), and an additional Python package called PySide6 Essentials. You do **not** need Visual Studio Code, Git, a GitHub account to run the extracted files, or any programming experience. This version does not include a standalone Keyshift installer or executable.
+**Requirements**
+
+- Windows 10 or 11
+- Python 3.10 or later (64-bit recommended)
+- The `PySide6-Essentials` Python package
 
 ### Step 1 — Install Python
 
