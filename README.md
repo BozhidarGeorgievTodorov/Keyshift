@@ -215,7 +215,9 @@ Mappings and the enabled/paused state are saved automatically. You do not have t
 
 ## 5. Closing, minimizing and settings
 
-![Keyshift Settings window](docs/settings.png)
+![Keyshift Settings window showing startup checked and exit on close](docs/settings.png)
+
+The screenshot uses example settings; startup remains off by default. The square checkbox enables or disables startup; choose one of the circular options for closing behavior.
 
 Click **Settings** in the top-right corner of the main window.
 
@@ -283,7 +285,7 @@ If you also want to delete your saved preferences, press **Windows + R**, type `
 
 Keyshift does not record typing, store keyboard history, or send data anywhere. It saves intentionally selected mappings and preferences locally at `%APPDATA%\Keyshift\settings.json`. Its local inter-process connection only requests that an existing Keyshift window be displayed.
 
-Keyshift v0.2.0 remaps individual physical keys and single-key combinations with Ctrl, Alt and Shift, not literal text, sequences or macros. The Windows key and AltGr are not supported as independent combination modifiers; the behavior of Alt/AltGr and system shortcuts depends on Windows and the active layout. It has no application-specific profiles. Some unusual hardware keys, including Pause and Print Screen, are not supported. Secure Windows shortcuts and elevated applications are subject to Windows restrictions. Holding a physical replacement key and a remapped key simultaneously can cause ambiguous release behavior.
+Keyshift v0.2.1 remaps individual physical keys and single-key combinations with Ctrl, Alt and Shift, not literal text, sequences or macros. The Windows key and AltGr are not supported as independent combination modifiers; the behavior of Alt/AltGr and system shortcuts depends on Windows and the active layout. It has no application-specific profiles. Some unusual hardware keys, including Pause and Print Screen, are not supported. Secure Windows shortcuts and elevated applications are subject to Windows restrictions. Holding a physical replacement key and a remapped key simultaneously can cause ambiguous release behavior.
 
 This is an early development version. GUI and logic have been tested using simulated input; native keyboard handling (including shortcut injection and Right Shift on different hardware), shortcuts, startup registration, tray and reopening must still be checked in real Windows end-to-end testing. Before relying on it, test a mapping in Notepad, pause it, resume it and exit to verify that ordinary keyboard behavior returns. The images show the actual Qt interface with example mappings, rendered for documentation.
 

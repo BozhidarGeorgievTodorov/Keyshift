@@ -7,13 +7,13 @@ import sys
 import signal
 import time
 
-from PySide6.QtCore import Qt, QTimer, QStandardPaths
+from PySide6.QtCore import Qt, QTimer, QStandardPaths, QSize
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
+    QApplication, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
     QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox, QPushButton,
     QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget, QAbstractItemView, QRadioButton, QButtonGroup,
+    QWidget, QAbstractItemView, QButtonGroup,
 )
 
 from .model import Key, Mapping, Settings, load_settings, save_settings, validate_mappings
@@ -21,50 +21,15 @@ from .windows import Engine, SingleInstance, startup_enabled, set_startup
 from .shortcuts import create_shortcut
 from .instance import InstanceEndpoint, endpoint_name, request_show
 
-STYLE = """
-QWidget { background: #17191c; color: #e9ebee; font-family: 'Segoe UI'; font-size: 13px; }
-QLabel#heading { font-size: 26px; font-weight: 650; color: #f5f6f7; }
-QLabel#secondary { color: #a4a9b0; }
-QLabel#section { font-size: 15px; font-weight: 600; }
-QLabel#status { color: #a4a9b0; font-size: 12px; }
-QPushButton { background: #2a2e33; border: 1px solid #3a4047; border-radius: 7px;
-              padding: 8px 14px; min-height: 22px; font-weight: 500; }
-QPushButton:hover { background: #353a40; }
-QPushButton:pressed { background: #41474e; }
-QPushButton:disabled { background: #222529; color: #666d76; border-color: #292e34; }
-QPushButton#primary, QPushButton#toggle:checked { background: #9de2b9; color: #10251a;
-    border: 1px solid #9de2b9; font-weight: 650; }
-QPushButton#primary:hover, QPushButton#toggle:checked:hover { background: #b4ebc9; }
-QPushButton#primary:disabled { background: #2b3a31; color: #7d9989; border-color: #38493e; }
-QPushButton#capture { text-align: left; padding: 12px; min-height: 24px; }
-QPushButton#exit { color: #ffb6b6; background: #35282a; border-color: #583b40; }
-QPushButton#exit:hover { background: #4a3035; }
-QRadioButton { spacing: 9px; }
-QRadioButton::indicator { width: 15px; height: 15px; border: 1px solid #737b85;
-                          border-radius: 8px; background: #22262a; }
-QRadioButton::indicator:checked { background: #9de2b9; border: 4px solid #3b5747; }
-QRadioButton:disabled { color: #737b85; }
-QFrame#panel { background: #1d2024; border: 1px solid #30343a; border-radius: 9px; }
-QTableWidget { background: #1d2024; alternate-background-color: #21252a; border: 0;
-    gridline-color: #30343a; selection-background-color: #354b40; selection-color: #f4fbf7; }
-QTableWidget::item { padding: 9px 10px; outline: 0; }
-QHeaderView::section { background: #24282d; color: #aeb4bb; padding: 9px 10px;
-    border: 0; border-bottom: 1px solid #34383e; font-weight: 600; }
-QCheckBox { spacing: 8px; }
-QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid #737b85;
-                       border-radius: 4px; background: #22262a; }
-QCheckBox::indicator:checked { background: #9de2b9; border: 3px solid #3b5747; }
-QMenu { background: #24282d; border: 1px solid #3a4047; padding: 4px; }
-QMenu::item { padding: 6px 24px 6px 10px; } QMenu::item:selected { background: #354b40; }
-QMenu::separator { height: 1px; background: #41474e; margin: 4px 8px; }
-"""
+from .appearance import STYLE, CheckBox, RadioButton, configure_appearance, settings_icon
 
 
 def app_icon(enabled: bool = True) -> QIcon:
-    pixmap = QPixmap(64, 64)
+    pixmap = QPixmap(192, 192)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(3, 3)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor("#9de2b9" if enabled else "#5c626b"))
     painter.drawRoundedRect(2, 2, 60, 60, 14, 14)
@@ -88,6 +53,13 @@ def heading(text, object_name):
     return label
 
 
+def separator():
+    line = QFrame()
+    line.setObjectName("separator")
+    line.setFixedHeight(1)
+    return line
+
+
 class StatusLabel(QLabel):
     """Keep the footer compact when there is no status to report."""
     def __init__(self):
@@ -96,9 +68,19 @@ class StatusLabel(QLabel):
         self.setWordWrap(True)
         self.hide()
 
-    def setText(self, text):
+    def _set_message(self, text, error):
+        if self.property("error") != error:
+            self.setProperty("error", error)
+            self.style().unpolish(self)
+            self.style().polish(self)
         super().setText(text)
         self.setVisible(bool(text))
+
+    def setText(self, text):
+        self._set_message(text, False)
+
+    def set_error(self, text):
+        self._set_message(text, True)
 
     def clear(self):
         self.setText("")
@@ -114,21 +96,23 @@ class CaptureDialog(QDialog):
         self.deadline = 0.0
         self.mapping = None
         self.setWindowTitle("Add mapping")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(448)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 20)
         layout.setSpacing(12)
-        layout.addWidget(heading("Add mapping", "section"))
+        layout.addWidget(heading("Add mapping", "dialogTitle"))
         self.buttons = []
         for index, name in enumerate(("Original key", "Replacement key")):
-            layout.addWidget(heading(name, "secondary"))
+            layout.addWidget(heading(name, "fieldLabel"))
             button = QPushButton("Click to select a key")
             button.setObjectName("capture")
+            button.setProperty("captureState", "empty")
             button.clicked.connect(lambda checked=False, i=index: self.start_capture(i))
             self.buttons.append(button)
             layout.addWidget(button)
-        self.status = heading("Press and release a key, or hold Ctrl, Alt or Shift while pressing another key.", "secondary")
+        self.status = heading("Press and release a key, or hold Ctrl, Alt or Shift while pressing another key.", "status")
         self.status.setWordWrap(True)
+        self.status.setMinimumHeight(36)
         layout.addWidget(self.status)
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.add = button_box.addButton("Add mapping", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -141,6 +125,13 @@ class CaptureDialog(QDialog):
         self.timer.setInterval(30)
         self.timer.timeout.connect(self.poll)
 
+    def set_capture_status(self, message, error=False):
+        if self.status.property("error") != error:
+            self.status.setProperty("error", error)
+            self.status.style().unpolish(self.status)
+            self.status.style().polish(self.status)
+        self.status.setText(message)
+
     def start_capture(self, index):
         self.stop_capture()
         self.selecting = index
@@ -149,10 +140,10 @@ class CaptureDialog(QDialog):
             self.engine.begin_capture(int(self.winId()))
         except OSError as error:
             self.selecting = None
-            self.status.setText(f"Could not capture key: {error}")
+            self.set_capture_status(f"Could not capture key: {error}", True)
             self.refresh()
             return
-        self.status.setText("Press a key or combination, then release all keys. Waiting…")
+        self.set_capture_status("Press a key or combination, then release all keys. Waiting…")
         self.refresh()
         self.timer.start()
 
@@ -162,7 +153,7 @@ class CaptureDialog(QDialog):
         try:
             self.engine.end_capture()
         except OSError as error:
-            self.status.setText(f"Could not release capture: {error}")
+            self.set_capture_status(f"Could not release capture: {error}", True)
 
     def poll(self):
         key = self.engine.take_capture()
@@ -170,16 +161,22 @@ class CaptureDialog(QDialog):
         if key is not None and self.selecting is not None:
             self.keys[self.selecting] = key
             self.stop_capture()
-            self.status.setText("Select the other key or add the mapping.")
+            self.set_capture_status("Select the other key or add the mapping.")
         elif error or time.monotonic() > self.deadline or not self.isActiveWindow():
             self.stop_capture()
-            self.status.setText(error or "Capture cancelled. Click a key field to try again.")
+            self.set_capture_status(error or "Capture cancelled. Click a key field to try again.", bool(error))
         self.refresh()
 
     def refresh(self):
         for i, button in enumerate(self.buttons):
             button.setText("Press a key…" if self.selecting == i else
                            self.keys[i].display if self.keys[i] else "Click to select a key")
+            state = "waiting" if self.selecting == i else "selected" if self.keys[i] else "empty"
+            if button.property("captureState") != state:
+                button.setProperty("captureState", state)
+                button.style().unpolish(button)
+                button.style().polish(button)
+                button.update()
         self.add.setEnabled(self.selecting is None and all(self.keys))
 
     def accept_mapping(self):
@@ -190,7 +187,7 @@ class CaptureDialog(QDialog):
         try:
             validate_mappings([*self.mappings, mapping])
         except ValueError as error:
-            self.status.setText(str(error))
+            self.set_capture_status(str(error), True)
             return
         self.mapping = mapping
         self.accept()
@@ -206,12 +203,12 @@ class SettingsDialog(QDialog):
         super().__init__(owner)
         self.owner = owner
         self.setWindowTitle("Settings")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(448)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(14)
-        layout.addWidget(heading("Settings", "heading"))
-        self.startup = QCheckBox("Start with Windows")
+        layout.addWidget(heading("Settings", "dialogTitle"))
+        self.startup = CheckBox("Start with Windows")
         try:
             self.startup.setChecked(startup_enabled())
         except OSError:
@@ -219,9 +216,10 @@ class SettingsDialog(QDialog):
             self.startup.setToolTip("Startup settings are unavailable.")
         self.startup.toggled.connect(self.change_startup)
         layout.addWidget(self.startup)
+        layout.addWidget(separator())
         layout.addWidget(heading("When closing the window", "section"))
-        self.exit_radio = QRadioButton("Exit Keyshift")
-        self.tray_radio = QRadioButton("Keep running in the system tray")
+        self.exit_radio = RadioButton("Exit Keyshift")
+        self.tray_radio = RadioButton("Keep running in the system tray")
         self.group = QButtonGroup(self)
         self.group.addButton(self.exit_radio)
         self.group.addButton(self.tray_radio)
@@ -233,11 +231,15 @@ class SettingsDialog(QDialog):
             self.tray_radio.setToolTip("The system tray is unavailable.")
         self.exit_radio.toggled.connect(lambda checked: self.change_close(False) if checked else None)
         self.tray_radio.toggled.connect(lambda checked: self.change_close(True) if checked else None)
-        layout.addWidget(self.exit_radio)
-        layout.addWidget(self.tray_radio)
+        choices = QVBoxLayout()
+        choices.setSpacing(2)
+        choices.addWidget(self.exit_radio)
+        choices.addWidget(self.tray_radio)
+        layout.addLayout(choices)
         hint = heading("Minimize always keeps Keyshift in the taskbar.", "secondary")
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        layout.addWidget(separator())
         self.shortcut_button = QPushButton("Create desktop shortcut")
         self.shortcut_button.clicked.connect(self.create_desktop_shortcut)
         layout.addWidget(self.shortcut_button)
@@ -266,12 +268,12 @@ class SettingsDialog(QDialog):
             self.startup.blockSignals(True)
             self.startup.setChecked(not enabled)
             self.startup.blockSignals(False)
-            self.notice.setText(f"Startup setting failed: {error}")
+            self.notice.set_error(f"Startup setting failed: {error}")
 
     def create_desktop_shortcut(self):
         directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
         if not directory:
-            self.notice.setText("The desktop folder is unavailable.")
+            self.notice.set_error("The desktop folder is unavailable.")
             return
         destination = Path(directory) / "Keyshift.lnk"
         if destination.exists():
@@ -284,7 +286,7 @@ class SettingsDialog(QDialog):
         try:
             create_shortcut(destination, self.owner.launcher)
         except OSError as error:
-            self.notice.setText(f"Could not create shortcut: {error}")
+            self.notice.set_error(f"Could not create shortcut: {error}")
             return
         self.notice.setText("Desktop shortcut created. Open Keyshift from your desktop.")
 
@@ -316,7 +318,7 @@ class MainWindow(QMainWindow):
 
         header = QHBoxLayout()
         logo = QLabel()
-        logo.setPixmap(app_icon().pixmap(45, 45))
+        logo.setPixmap(app_icon().pixmap(QSize(44, 44), self.devicePixelRatioF()))
         header.addWidget(logo)
         title_layout = QVBoxLayout()
         title_layout.setSpacing(0)
@@ -330,7 +332,9 @@ class MainWindow(QMainWindow):
         self.toggle.setMinimumWidth(112)
         self.toggle.clicked.connect(self.change_enabled)
         header.addWidget(self.toggle)
-        self.settings_button = QPushButton("⚙ Settings")
+        self.settings_button = QPushButton("Settings")
+        self.settings_button.setIcon(settings_icon())
+        self.settings_button.setIconSize(QSize(16, 16))
         self.settings_button.setAccessibleName("Settings")
         self.settings_button.clicked.connect(self.open_settings)
         header.addWidget(self.settings_button)
@@ -354,6 +358,7 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         panel_layout.addWidget(self.pages)
         empty = QWidget()
+        empty.setObjectName("emptyState")
         empty_layout = QVBoxLayout(empty)
         empty_layout.addStretch()
         empty_label = heading("No mappings yet", "section")
@@ -367,10 +372,12 @@ class MainWindow(QMainWindow):
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Original key", "", "Replacement key"])
         self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(46)
+        self.table.verticalHeader().setDefaultSectionSize(48)
+        self.table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.table.horizontalHeader().setMinimumHeight(39)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(1, 36)
+        self.table.setColumnWidth(1, 40)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -403,7 +410,7 @@ class MainWindow(QMainWindow):
         self.refresh_table()
         self.apply_configuration()
         if load_error:
-            self.notice.setText("Settings could not be loaded. Using an empty configuration.")
+            self.notice.set_error("Settings could not be loaded. Using an empty configuration.")
         self.error_timer = QTimer(self)
         self.error_timer.setInterval(150)
         self.error_timer.timeout.connect(self.poll_error)
@@ -414,13 +421,12 @@ class MainWindow(QMainWindow):
             self.engine.configure(self.mappings if self.enabled else [])
         except OSError as error:
             self.enabled = False
-            self.notice.setText(f"Remapping unavailable: {error}")
+            self.notice.set_error(f"Remapping unavailable: {error}")
         self.refresh_status()
 
     def refresh_status(self):
         count = len(self.mappings)
-        self.summary.setText(f"{count} {'mapping' if count == 1 else 'mappings'} · " +
-                             ("Active" if self.enabled and count else "Ready" if self.enabled else "Paused"))
+        self.summary.setText(f"{count} {'mapping' if count == 1 else 'mappings'}")
         self.toggle.setChecked(self.enabled)
         self.toggle.setText("Enabled" if self.enabled else "Paused")
         icon = app_icon(self.enabled)
@@ -436,8 +442,10 @@ class MainWindow(QMainWindow):
         for row, mapping in enumerate(self.mappings):
             for col, value in enumerate((mapping.source.display, "→", mapping.target.display)):
                 item = QTableWidgetItem(value)
+                item.setToolTip(value if col != 1 else "")
                 if col == 1:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    item.setForeground(QColor("#a9b0b8"))
                 self.table.setItem(row, col, item)
         self.pages.setCurrentIndex(1 if self.mappings else 0)
         self.update_remove()
@@ -450,7 +458,7 @@ class MainWindow(QMainWindow):
             save_settings(self.config_path, Settings(self.enabled, tuple(self.mappings),
                                                      self.close_to_tray))
         except OSError as error:
-            (notice if notice is not None else self.notice).setText(f"Could not save settings: {error}")
+            (notice if notice is not None else self.notice).set_error(f"Could not save settings: {error}")
 
     def change_enabled(self, enabled):
         self.notice.clear()
@@ -463,7 +471,7 @@ class MainWindow(QMainWindow):
         try:
             self.engine.configure([])
         except OSError as error:
-            self.notice.setText(f"Could not pause keyboard: {error}")
+            self.notice.set_error(f"Could not pause keyboard: {error}")
             return
         self.error_timer.stop()
         if self.tray:
@@ -497,7 +505,7 @@ class MainWindow(QMainWindow):
                 self.enabled = False
                 self.apply_configuration()
                 self.persist()
-            self.notice.setText(error)
+            self.notice.set_error(error)
             if was_enabled and self.tray and not self.isVisible():
                 self.tray.showMessage("Keyshift paused", error)
 
@@ -548,8 +556,7 @@ class MainWindow(QMainWindow):
 def run(launcher: Path, background: bool) -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Keyshift")
-    app.setStyle("Fusion")
-    app.setStyleSheet(STYLE)
+    configure_appearance(app)
     app.setWindowIcon(app_icon())
     instance = SingleInstance()
     if not instance.acquired:
@@ -571,7 +578,7 @@ def run(launcher: Path, background: bool) -> int:
         try:
             endpoint = InstanceEndpoint(endpoint_name(), window.show_window, app)
         except OSError:
-            window.notice.setText("Reopening from the launcher is unavailable. Use the tray or taskbar.")
+            window.notice.set_error("Reopening from the launcher is unavailable. Use the tray or taskbar.")
         if not background or not window.tray or error:
             window.show()
         signal.signal(signal.SIGINT, lambda *_: window.quit())

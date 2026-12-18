@@ -246,7 +246,9 @@ Los cambios y el estado Enabled/Paused se guardan automáticamente. No tienes qu
 
 Pulsa **Settings**, arriba a la derecha de la ventana principal.
 
-![Ventana Settings de Keyshift](docs/settings.png)
+![Ventana Settings de Keyshift con el inicio automático marcado y el cierre completo seleccionado](docs/settings.png)
+
+La captura muestra ajustes de ejemplo; el inicio automático está desactivado por defecto. La casilla cuadrada activa o desactiva el inicio automático y los botones circulares permiten elegir una única opción de cierre.
 
 - **Start with Windows:** marca la casilla para que Keyshift se abra automáticamente al iniciar sesión en Windows. Si está disponible la bandeja del sistema, arrancará en segundo plano y respetará el estado Enabled/Paused que dejaste guardado. Desmarca la casilla para desactivar el arranque automático. Por defecto está desmarcada.
 - **When closing the window > Exit Keyshift:** opción predeterminada. Al pulsar la **X** de la ventana principal, Keyshift se cierra del todo y tu teclado vuelve a funcionar normalmente.
@@ -312,7 +314,7 @@ Si también quieres borrar las preferencias y las reasignaciones guardadas, puls
 
 Keyshift no registra lo que escribes, no guarda el historial de pulsaciones y no envía datos a Internet. Guarda únicamente las reasignaciones que has elegido y tus preferencias en `%APPDATA%\Keyshift\settings.json`. La comunicación local entre instancias solo sirve para pedir que se muestre la ventana existente.
 
-Keyshift v0.2.0 permite reasignar teclas físicas individuales y combinaciones con Ctrl, Alt y Shift. No incluye macros, secuencias, perfiles ni reglas específicas por aplicación. Windows y AltGr no se admiten como modificadores independientes de combinaciones; Alt/AltGr y los atajos del sistema dependen de Windows y de la distribución del teclado. Algunas teclas especiales, como Pause e Impr Pant, no son compatibles. Los atajos protegidos de Windows y las aplicaciones elevadas están sujetos a restricciones del sistema. Pulsar a la vez la tecla física de reemplazo y otra tecla reasignada a la misma puede provocar un comportamiento ambiguo al soltarlas.
+Keyshift v0.2.1 permite reasignar teclas físicas individuales y combinaciones con Ctrl, Alt y Shift. No incluye macros, secuencias, perfiles ni reglas específicas por aplicación. Windows y AltGr no se admiten como modificadores independientes de combinaciones; Alt/AltGr y los atajos del sistema dependen de Windows y de la distribución del teclado. Algunas teclas especiales, como Pause e Impr Pant, no son compatibles. Los atajos protegidos de Windows y las aplicaciones elevadas están sujetos a restricciones del sistema. Pulsar a la vez la tecla física de reemplazo y otra tecla reasignada a la misma puede provocar un comportamiento ambiguo al soltarlas.
 
 Esta es una versión en desarrollo. Se han probado la lógica y la interfaz con entradas simuladas; faltan pruebas completas en Windows real del teclado (incluidas las combinaciones y Shift derecho en distintos dispositivos), la bandeja, la reapertura, los accesos directos y el inicio automático. Antes de utilizarla habitualmente, prueba una reasignación en el Bloc de notas, páusala, vuelve a activarla y cierra la aplicación para comprobar que recuperas el comportamiento normal del teclado. Las capturas muestran la interfaz real con reasignaciones de ejemplo.
 
