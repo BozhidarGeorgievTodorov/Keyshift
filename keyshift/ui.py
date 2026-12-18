@@ -7,18 +7,19 @@ import sys
 import signal
 import time
 
-from PySide6.QtCore import Qt, QTimer, QEvent, QStandardPaths
+from PySide6.QtCore import Qt, QTimer, QStandardPaths
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
     QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox, QPushButton,
     QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout,
-    QWidget, QAbstractItemView,
+    QWidget, QAbstractItemView, QRadioButton, QButtonGroup,
 )
 
 from .model import Key, Mapping, Settings, load_settings, save_settings, validate_mappings
 from .windows import Engine, SingleInstance, startup_enabled, set_startup
 from .shortcuts import create_shortcut
+from .instance import InstanceEndpoint, endpoint_name, request_show
 
 STYLE = """
 QWidget { background: #17191c; color: #e9ebee; font-family: 'Segoe UI'; font-size: 13px; }
@@ -36,6 +37,13 @@ QPushButton#primary, QPushButton#toggle:checked { background: #9de2b9; color: #1
 QPushButton#primary:hover, QPushButton#toggle:checked:hover { background: #b4ebc9; }
 QPushButton#primary:disabled { background: #2b3a31; color: #7d9989; border-color: #38493e; }
 QPushButton#capture { text-align: left; padding: 12px; min-height: 24px; }
+QPushButton#exit { color: #ffb6b6; background: #35282a; border-color: #583b40; }
+QPushButton#exit:hover { background: #4a3035; }
+QRadioButton { spacing: 9px; }
+QRadioButton::indicator { width: 15px; height: 15px; border: 1px solid #737b85;
+                          border-radius: 8px; background: #22262a; }
+QRadioButton::indicator:checked { background: #9de2b9; border: 4px solid #3b5747; }
+QRadioButton:disabled { color: #737b85; }
 QFrame#panel { background: #1d2024; border: 1px solid #30343a; border-radius: 9px; }
 QTableWidget { background: #1d2024; alternate-background-color: #21252a; border: 0;
     gridline-color: #30343a; selection-background-color: #354b40; selection-color: #f4fbf7; }
@@ -192,6 +200,99 @@ class CaptureDialog(QDialog):
         super().done(result)
 
 
+class SettingsDialog(QDialog):
+    """Explicit choices for starting and closing Keyshift."""
+    def __init__(self, owner):
+        super().__init__(owner)
+        self.owner = owner
+        self.setWindowTitle("Settings")
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(14)
+        layout.addWidget(heading("Settings", "heading"))
+        self.startup = QCheckBox("Start with Windows")
+        try:
+            self.startup.setChecked(startup_enabled())
+        except OSError:
+            self.startup.setEnabled(False)
+            self.startup.setToolTip("Startup settings are unavailable.")
+        self.startup.toggled.connect(self.change_startup)
+        layout.addWidget(self.startup)
+        layout.addWidget(heading("When closing the window", "section"))
+        self.exit_radio = QRadioButton("Exit Keyshift")
+        self.tray_radio = QRadioButton("Keep running in the system tray")
+        self.group = QButtonGroup(self)
+        self.group.addButton(self.exit_radio)
+        self.group.addButton(self.tray_radio)
+        has_tray = owner.tray is not None
+        self.tray_radio.setEnabled(has_tray)
+        self.tray_radio.setChecked(owner.close_to_tray and has_tray)
+        self.exit_radio.setChecked(not (owner.close_to_tray and has_tray))
+        if not has_tray:
+            self.tray_radio.setToolTip("The system tray is unavailable.")
+        self.exit_radio.toggled.connect(lambda checked: self.change_close(False) if checked else None)
+        self.tray_radio.toggled.connect(lambda checked: self.change_close(True) if checked else None)
+        layout.addWidget(self.exit_radio)
+        layout.addWidget(self.tray_radio)
+        hint = heading("Minimize always keeps Keyshift in the taskbar.", "secondary")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.shortcut_button = QPushButton("Create desktop shortcut")
+        self.shortcut_button.clicked.connect(self.create_desktop_shortcut)
+        layout.addWidget(self.shortcut_button)
+        self.notice = StatusLabel()
+        layout.addWidget(self.notice)
+        row = QHBoxLayout()
+        exit_button = QPushButton("Exit Keyshift")
+        exit_button.setObjectName("exit")
+        exit_button.clicked.connect(self.exit_application)
+        row.addWidget(exit_button)
+        row.addStretch()
+        done = QPushButton("Done")
+        done.setObjectName("primary")
+        done.clicked.connect(self.accept)
+        row.addWidget(done)
+        layout.addLayout(row)
+
+    def change_close(self, to_tray):
+        self.owner.close_to_tray = to_tray
+        self.owner.persist(self.notice)
+
+    def change_startup(self, enabled):
+        try:
+            set_startup(enabled, self.owner.launcher)
+        except OSError as error:
+            self.startup.blockSignals(True)
+            self.startup.setChecked(not enabled)
+            self.startup.blockSignals(False)
+            self.notice.setText(f"Startup setting failed: {error}")
+
+    def create_desktop_shortcut(self):
+        directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
+        if not directory:
+            self.notice.setText("The desktop folder is unavailable.")
+            return
+        destination = Path(directory) / "Keyshift.lnk"
+        if destination.exists():
+            reply = QMessageBox.question(self, "Replace desktop shortcut?",
+                                         "Keyshift.lnk already exists on your desktop. Replace it?",
+                                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                         QMessageBox.StandardButton.No)
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            create_shortcut(destination, self.owner.launcher)
+        except OSError as error:
+            self.notice.setText(f"Could not create shortcut: {error}")
+            return
+        self.notice.setText("Desktop shortcut created. Open Keyshift from your desktop.")
+
+    def exit_application(self):
+        self.accept()
+        self.owner.quit()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, engine, settings, config_path, launcher, load_error=None):
         super().__init__()
@@ -201,6 +302,7 @@ class MainWindow(QMainWindow):
         self.launcher = launcher
         self.mappings = list(settings.mappings)
         self.enabled = settings.enabled
+        self.close_to_tray = settings.close_to_tray
         self.quitting = False
         self.tray = None
         self.setWindowTitle("Keyshift")
@@ -228,6 +330,10 @@ class MainWindow(QMainWindow):
         self.toggle.setMinimumWidth(112)
         self.toggle.clicked.connect(self.change_enabled)
         header.addWidget(self.toggle)
+        self.settings_button = QPushButton("⚙ Settings")
+        self.settings_button.setAccessibleName("Settings")
+        self.settings_button.clicked.connect(self.open_settings)
+        header.addWidget(self.settings_button)
         layout.addLayout(header)
 
         toolbar = QHBoxLayout()
@@ -275,20 +381,6 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self.table)
         layout.addWidget(panel, 1)
 
-        footer = QHBoxLayout()
-        self.startup = QCheckBox("Start with Windows")
-        try:
-            self.startup.setChecked(startup_enabled())
-        except OSError:
-            self.startup.setEnabled(False)
-            self.startup.setToolTip("Startup settings are unavailable.")
-        self.startup.toggled.connect(self.change_startup)
-        footer.addWidget(self.startup)
-        footer.addStretch()
-        self.shortcut_button = QPushButton("Create desktop shortcut")
-        self.shortcut_button.clicked.connect(self.create_desktop_shortcut)
-        footer.addWidget(self.shortcut_button)
-        layout.addLayout(footer)
         self.notice = StatusLabel()
         layout.addWidget(self.notice)
 
@@ -297,6 +389,8 @@ class MainWindow(QMainWindow):
             menu = QMenu(self)
             open_action = menu.addAction("Open Keyshift")
             open_action.triggered.connect(self.show_window)
+            settings_action = menu.addAction("Settings")
+            settings_action.triggered.connect(self.open_settings)
             self.tray_toggle = menu.addAction("Enabled")
             self.tray_toggle.setCheckable(True)
             self.tray_toggle.triggered.connect(self.change_enabled)
@@ -351,11 +445,12 @@ class MainWindow(QMainWindow):
     def update_remove(self):
         self.remove.setEnabled(self.table.currentRow() >= 0 and bool(self.mappings))
 
-    def persist(self):
+    def persist(self, notice=None):
         try:
-            save_settings(self.config_path, Settings(self.enabled, tuple(self.mappings)))
+            save_settings(self.config_path, Settings(self.enabled, tuple(self.mappings),
+                                                     self.close_to_tray))
         except OSError as error:
-            self.notice.setText(f"Could not save settings: {error}")
+            (notice if notice is not None else self.notice).setText(f"Could not save settings: {error}")
 
     def change_enabled(self, enabled):
         self.notice.clear()
@@ -406,56 +501,42 @@ class MainWindow(QMainWindow):
             if was_enabled and self.tray and not self.isVisible():
                 self.tray.showMessage("Keyshift paused", error)
 
-    def change_startup(self, enabled):
-        try:
-            set_startup(enabled, self.launcher)
-        except OSError as error:
-            self.startup.blockSignals(True)
-            self.startup.setChecked(not enabled)
-            self.startup.blockSignals(False)
-            self.notice.setText(f"Startup setting failed: {error}")
-
-    def create_desktop_shortcut(self):
-        directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation)
-        if not directory:
-            self.notice.setText("The desktop folder is unavailable.")
+    def open_settings(self):
+        active = QApplication.activeModalWidget()
+        if active is not None:
+            self.show_window()
             return
-        destination = Path(directory) / "Keyshift.lnk"
-        if destination.exists():
-            reply = QMessageBox.question(self, "Replace desktop shortcut?",
-                                         "Keyshift.lnk already exists on your desktop. Replace it?",
-                                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                         QMessageBox.StandardButton.No)
-            if reply != QMessageBox.StandardButton.Yes:
-                return
+        self.show_window()
+        dialog = SettingsDialog(self)
         try:
-            create_shortcut(destination, self.launcher)
-        except OSError as error:
-            self.notice.setText(f"Could not create shortcut: {error}")
-            return
-        self.notice.setText("Desktop shortcut created. Open Keyshift from your desktop.")
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def tray_activated(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self.show_window()
 
     def show_window(self):
-        self.showNormal()
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
         self.raise_()
         self.activateWindow()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if (event.type() == QEvent.Type.WindowStateChange and self.isMinimized()
-                and self.tray and not self.quitting):
-            QTimer.singleShot(0, self.hide)
+        # If settings or capture is already open, bring that dialog forward.
+        active = QApplication.activeModalWidget()
+        if active is not None:
+            active.raise_()
+            active.activateWindow()
 
     def closeEvent(self, event):
-        if self.tray and not self.quitting:
+        if not self.quitting and self.close_to_tray and self.tray is not None:
             event.ignore()
             self.hide()
         else:
             event.accept()
+            if not self.quitting:
+                self.quit()
 
     def quit(self):
         self.quitting = True
@@ -472,10 +553,11 @@ def run(launcher: Path, background: bool) -> int:
     app.setWindowIcon(app_icon())
     instance = SingleInstance()
     if not instance.acquired:
-        if not background:
-            QMessageBox.information(None, "Keyshift", "Keyshift is already running. Open it from the system tray.")
+        if not background and not request_show(endpoint_name()):
+            QMessageBox.information(None, "Keyshift", "Keyshift is already running. Open it from the system tray or taskbar.")
         return 0
     engine = None
+    endpoint = None
     try:
         path = Path(os.environ.get("APPDATA", Path.home())) / "Keyshift" / "settings.json"
         error = None
@@ -485,14 +567,22 @@ def run(launcher: Path, background: bool) -> int:
             settings, error = Settings(False), str(exc)
         engine = Engine()
         window = MainWindow(engine, settings, path, launcher, error)
-        app.setQuitOnLastWindowClosed(not bool(window.tray))
+        app.setQuitOnLastWindowClosed(False)
+        try:
+            endpoint = InstanceEndpoint(endpoint_name(), window.show_window, app)
+        except OSError:
+            window.notice.setText("Reopening from the launcher is unavailable. Use the tray or taskbar.")
         if not background or not window.tray or error:
             window.show()
         signal.signal(signal.SIGINT, lambda *_: window.quit())
         return app.exec()
     finally:
         try:
-            if engine:
-                engine.close()
+            if endpoint:
+                endpoint.close()
         finally:
-            instance.close()
+            try:
+                if engine:
+                    engine.close()
+            finally:
+                instance.close()

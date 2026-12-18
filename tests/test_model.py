@@ -93,6 +93,20 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(load_settings(path), value)
             self.assertFalse(path.with_suffix(".tmp").exists())
 
+    def test_old_settings_migrate_without_changing_mappings(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            value = Settings(False, (Mapping(DECIMAL, PERIOD),), True)
+            save_settings(path, value)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            del data["close_to_tray"]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            migrated = load_settings(path)
+            self.assertEqual(migrated, Settings(False, (Mapping(DECIMAL, PERIOD),), False))
+            save_settings(path, value)
+            self.assertEqual(load_settings(path), value)
+
     def test_invalid_settings_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"

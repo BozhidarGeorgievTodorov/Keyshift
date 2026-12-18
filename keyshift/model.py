@@ -49,6 +49,7 @@ def validate_mappings(mappings: list[Mapping]) -> None:
 class Settings:
     enabled: bool = True
     mappings: tuple[Mapping, ...] = ()
+    close_to_tray: bool = False
 
 
 def load_settings(path: Path) -> Settings:
@@ -58,12 +59,16 @@ def load_settings(path: Path) -> Settings:
     if not isinstance(data, dict) or data.get("version") != 1:
         raise ValueError("Unsupported settings format.")
     enabled = data.get("enabled")
-    if type(enabled) is not bool or not isinstance(data.get("mappings"), list):
+    # Older settings files omit this field: retain all mappings and use the
+    # predictable default of exiting when the window is closed.
+    close_to_tray = data.get("close_to_tray", False)
+    if (type(enabled) is not bool or type(close_to_tray) is not bool
+            or not isinstance(data.get("mappings"), list)):
         raise ValueError("Invalid settings.")
     mappings = [Mapping(Key(**entry["source"]), Key(**entry["target"]))
                 for entry in data["mappings"]]
     validate_mappings(mappings)
-    return Settings(enabled, tuple(mappings))
+    return Settings(enabled, tuple(mappings), close_to_tray)
 
 
 def save_settings(path: Path, settings: Settings) -> None:

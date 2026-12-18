@@ -3,13 +3,14 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from keyshift.model import Key, Mapping, Settings, load_settings
-from keyshift.ui import MainWindow, CaptureDialog, STYLE
+from keyshift.ui import MainWindow, CaptureDialog, SettingsDialog, STYLE
 
 
 class FakeEngine:
@@ -100,20 +101,88 @@ class UiTests(unittest.TestCase):
         self.assertIn("already", dialog.status.text())
         dialog.reject()
 
+    def settings_dialog(self):
+        with patch("keyshift.ui.startup_enabled", return_value=False):
+            return SettingsDialog(self.window)
+
     def test_create_shortcut(self):
+        dialog = self.settings_dialog()
         with patch("keyshift.ui.QStandardPaths.writableLocation", return_value=self.temp.name), \
                 patch("keyshift.ui.create_shortcut") as create:
-            self.window.shortcut_button.click()
+            dialog.shortcut_button.click()
             create.assert_called_once_with(Path(self.temp.name) / "Keyshift.lnk", Path("keyshift.py"))
-            self.assertIn("created", self.window.notice.text())
+            self.assertIn("created", dialog.notice.text())
+        dialog.close()
 
     def test_existing_shortcut_is_not_overwritten_without_confirmation(self):
+        dialog = self.settings_dialog()
         (Path(self.temp.name) / "Keyshift.lnk").touch()
         with patch("keyshift.ui.QStandardPaths.writableLocation", return_value=self.temp.name), \
                 patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
                 patch("keyshift.ui.create_shortcut") as create:
-            self.window.shortcut_button.click()
+            dialog.shortcut_button.click()
             create.assert_not_called()
+        dialog.close()
+
+    def test_default_close_exits(self):
+        self.assertFalse(self.window.close_to_tray)
+        event = QCloseEvent()
+        with patch.object(self.window, "quit") as quit_app:
+            self.window.closeEvent(event)
+            self.assertTrue(event.isAccepted())
+            quit_app.assert_called_once()
+
+    def test_close_to_tray_hides_and_can_reopen(self):
+        self.window.close_to_tray = True
+        self.window.tray = Mock()
+        event = QCloseEvent()
+        with patch.object(self.window, "quit") as quit_app:
+            self.window.closeEvent(event)
+            self.assertFalse(event.isAccepted())
+            self.assertFalse(self.window.isVisible())
+            quit_app.assert_not_called()
+        self.window.show_window()
+        self.assertTrue(self.window.isVisible())
+
+    def test_close_to_tray_falls_back_to_exit_without_tray(self):
+        self.window.close_to_tray = True
+        self.window.tray = None
+        event = QCloseEvent()
+        with patch.object(self.window, "quit") as quit_app:
+            self.window.closeEvent(event)
+            self.assertTrue(event.isAccepted())
+            quit_app.assert_called_once()
+
+    def test_minimize_stays_in_taskbar_and_reopens(self):
+        self.window.tray = Mock()
+        self.window.close_to_tray = True
+        self.window.showMinimized()
+        self.app.processEvents()
+        self.assertTrue(self.window.isMinimized())
+        self.assertTrue(self.window.isVisible())
+        self.window.show_window()
+        self.assertFalse(self.window.isMinimized())
+        self.assertTrue(self.window.isVisible())
+
+    def test_close_preference_saved_from_settings(self):
+        self.window.tray = Mock()
+        dialog = self.settings_dialog()
+        self.assertTrue(dialog.exit_radio.isChecked())
+        dialog.tray_radio.click()
+        self.assertTrue(self.window.close_to_tray)
+        self.assertTrue(load_settings(self.path).close_to_tray)
+        self.assertEqual(self.engine.mappings, [self.mapping])
+        dialog.exit_radio.click()
+        self.assertFalse(load_settings(self.path).close_to_tray)
+        dialog.close()
+
+    def test_exit_from_settings_invokes_quit(self):
+        dialog = self.settings_dialog()
+        with patch.object(self.window, "quit") as quit_app:
+            dialog.exit_application()
+            # Exit is explicit even when the close preference is keep-running.
+            quit_app.assert_called_once()
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
 
     def test_engine_error_pauses(self):
         self.engine.error = "Injection refused"

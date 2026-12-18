@@ -9,11 +9,12 @@ A small desktop utility for remapping individual physical keys on Windows. Selec
 - Add or remove one-to-one mappings without typing key names.
 - Distinguish the numeric keypad from navigation keys, as well as left and right modifiers.
 - Enable or pause all mappings with one switch; settings are saved locally.
-- Close or minimize to the system tray; use **Exit** to stop the application and release the hook.
+- Minimize normally to the taskbar; choose whether closing the window exits or keeps Keyshift running in the system tray.
+- Reopen an existing instance with the launcher or tray icon; no second keyboard hook is installed.
 - Double-click launcher and a desktop shortcut option, with no console required.
 - Optional **Start with Windows**, disabled by default on a fresh installation.
 
-Keyshift does not record typing, store keyboard history, transmit data, or depend on a server. It stores only the mappings deliberately selected by the user and the enabled state.
+Keyshift does not record typing, store keyboard history, transmit data, or depend on a server. It stores only the mappings deliberately selected by the user and application preferences. A user-local IPC endpoint can only request that the existing window be shown.
 
 ## Requirements
 
@@ -31,7 +32,7 @@ python -m pip install --user -r requirements.txt
 
 Then use **Keyshift.pyw**: double-click it in File Explorer. Windows should use the windowed Python launcher; if asked to choose an application, select `pythonw.exe` from your Python installation. No terminal is needed during normal use.
 
-Click **Create desktop shortcut** inside Keyshift to create `Keyshift.lnk` on your Desktop. The shortcut launches the app through `pythonw.exe` and uses the Keyshift icon. Close or minimize to the tray and use the tray's **Exit** option to quit. The original `keyshift.py` entry point remains available for console-based debugging.
+Open **Settings** and click **Create desktop shortcut** to create `Keyshift.lnk` on your Desktop. The shortcut launches the app through `pythonw.exe` and uses the Keyshift icon. Minimize normally to the taskbar. By default, closing the window exits Keyshift; select **Keep running in the system tray** in Settings if you prefer background operation. **Exit Keyshift** in Settings and **Exit** in the tray always stop the program and restore the keyboard. The original `keyshift.py` entry point remains available for console-based debugging.
 
 The first launch starts with an empty mapping list. For the original Decimal Switch behavior:
 
@@ -44,7 +45,9 @@ Pressing the numpad decimal now sends the ordinary period key. Its character sti
 
 ## Settings and startup
 
-Mappings are stored as JSON at `%APPDATA%\Keyshift\settings.json`. Keyshift starts enabled with no mappings; the startup option is separate and is not enabled automatically. Selecting **Start with Windows** creates a current-user startup entry pointing at `Keyshift.pyw` and `pythonw.exe`. Uncheck it before moving or deleting the project folder, and recreate the desktop shortcut after moving the folder. Use the utility only in environments that allow it.
+[View the Settings dialog](docs/settings.png).
+
+Mappings are stored as JSON at `%APPDATA%\Keyshift\settings.json`. Keyshift starts enabled with no mappings; the startup option is separate and is not enabled automatically. Both startup and close behavior are available under the **Settings** button. Selecting **Start with Windows** creates a current-user startup entry pointing at `Keyshift.pyw` and `pythonw.exe`. Uncheck it before moving or deleting the project folder, and recreate the desktop shortcut after moving the folder. Use the utility only in environments that allow it.
 
 ## Development and testing
 
@@ -54,7 +57,7 @@ python -m unittest discover -s tests -v
 
 The tests exercise the mapping state machine, extended-key distinctions, repeat and release handling, settings, native structure sizes, and the GUI with a fake keyboard engine. The preview above was rendered from the Qt interface using example mappings.
 
-This is an initial development version (0.1.1). The native keyboard hook, tray, desktop shortcut and startup registration still need a real Windows end-to-end test. Before normal use, verify that the numpad decimal is distinct from Delete, key repeat works, pausing and exiting restore the keyboard, and the tray can reopen the window.
+This is an initial development version (0.1.2). The native keyboard hook, tray, desktop shortcut, startup registration, and reopening through the launcher still need a real Windows end-to-end test. Before normal use, verify that the numpad decimal is distinct from Delete, key repeat works, pausing and exiting restore the keyboard, and the tray can reopen the window.
 
 The engine remaps physical keys, not characters or shortcuts. Some unusual hardware keys (including Pause and Print Screen) are not supported. Secure system shortcuts and elevated applications are subject to Windows restrictions. Simultaneously holding an original physical target key and a key mapped to the same target may have ambiguous key-release behavior. This version does not implement profiles, macros, combinations, or automatic application-specific mappings.
 
